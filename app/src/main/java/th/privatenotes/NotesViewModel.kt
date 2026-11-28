@@ -69,6 +69,8 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var toast by mutableStateOf<String?>(null)
         private set
+    var changePinOpen by mutableStateOf(false)
+        private set
 
     // ---- notes ----
     var notes by mutableStateOf<List<PlainNote>>(emptyList())
@@ -210,6 +212,7 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
         baseBody = ""
         baseColor = 0
         confirm = null
+        changePinOpen = false
         backupDialog = BackupDialog.None
         pendingImport = null
         pendingRestore = null
@@ -234,6 +237,51 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
         if (unlocked && !holdLock && t != 0L &&
             SystemClock.elapsedRealtime() - t > AUTO_LOCK_GRACE_MS
         ) lockNow()
+    }
+
+    // ================= change PIN =================
+
+    fun openChangePin() { changePinOpen = true }
+    fun dismissChangePin() { changePinOpen = false }
+
+    fun changePin(oldPin: String, newPin: String, confirmPin: String) {
+        if (busy) return
+        when {
+            newPin.length < 6 -> { toast = "PIN ใหม่ต้องมีอย่างน้อย 6 หลัก"; return }
+            newPin != confirmPin -> { toast = "PIN ใหม่สองช่องไม่ตรงกัน"; return }
+            newPin == oldPin -> { toast = "PIN ใหม่ต้องต่างจาก PIN เดิม"; return }
+        }
+        busy = true
+        val o = oldPin.toCharArray()
+        val n = newPin.toCharArray()
+        viewModelScope.launch {
+            try {
+                when (val r = withContext(Dispatchers.Default) { lock.changePin(o, n) }) {
+                    is PinResult.Success -> {
+                        r.dek.fill(0)
+                        lockoutEndsAt = 0L
+                        changePinOpen = false
+                        toast = "เปลี่ยน PIN เรียบร้อยแล้ว"
+                    }
+                    PinResult.Wrong -> {
+                        val ms = lock.remainingLockoutMs()
+                        lockoutEndsAt = if (ms > 0) System.currentTimeMillis() + ms else 0L
+                        toast = if (ms > 0) lockedMessage(ms)
+                        else "PIN เดิมไม่ถูกต้อง (ผิดแล้ว ${lock.failedAttempts()} ครั้ง)"
+                    }
+                    is PinResult.Locked -> {
+                        lockoutEndsAt = System.currentTimeMillis() + r.remainingMs
+                        toast = lockedMessage(r.remainingMs)
+                    }
+                }
+            } catch (e: Exception) {
+                toast = e.message ?: "เปลี่ยน PIN ไม่สำเร็จ"
+            } finally {
+                o.fill('\u0000')
+                n.fill('\u0000')
+                busy = false
+            }
+        }
     }
 
     // ================= biometric =================

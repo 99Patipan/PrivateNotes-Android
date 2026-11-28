@@ -352,6 +352,69 @@ private fun KeyButton(enabled: Boolean, action: () -> Unit, content: @Composable
 }
 
 @Composable
+private fun PinField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { if (it.length <= 12 && it.all { c -> c.isDigit() }) onChange(it) },
+        label = { Text(label) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+    )
+}
+
+@Composable
+fun ChangePinDialog(
+    busy: Boolean,
+    onSubmit: (oldPin: String, newPin: String, confirmPin: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var oldPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    val mismatch = confirmPin.isNotEmpty() && newPin != confirmPin
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+        title = { Text("เปลี่ยน PIN") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "บันทึกทั้งหมดและลายนิ้วมือที่ตั้งไว้ยังใช้ได้ตามปกติ",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(12.dp))
+                PinField("PIN เดิม", oldPin) { oldPin = it }
+                Spacer(Modifier.height(8.dp))
+                PinField("PIN ใหม่ (6–12 หลัก)", newPin) { newPin = it }
+                Spacer(Modifier.height(8.dp))
+                PinField("ยืนยัน PIN ใหม่", confirmPin) { confirmPin = it }
+                if (mismatch) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "PIN ใหม่สองช่องไม่ตรงกัน",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (busy) {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && oldPin.length >= 6 && newPin.length >= 6 && newPin == confirmPin,
+                onClick = { onSubmit(oldPin, newPin, confirmPin) }
+            ) { Text("เปลี่ยน PIN") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("ยกเลิก") } }
+    )
+}
+
+@Composable
 private fun PasswordField(label: String, value: String, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
@@ -445,6 +508,7 @@ fun NotesScreen(
     onToggleTheme: () -> Unit,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
+    onChangePin: () -> Unit,
     onToggleBiometric: () -> Unit
 ) {
     val context = LocalContext.current
@@ -552,6 +616,11 @@ fun NotesScreen(
                                 text = { Text("กู้คืนข้อมูล") },
                                 leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
                                 onClick = { menu = false; onRestore() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("เปลี่ยน PIN") },
+                                leadingIcon = { Icon(Icons.Default.VpnKey, null) },
+                                onClick = { menu = false; onChangePin() }
                             )
                             if (vm.biometricEnabled || BiometricAuth.available(context)) {
                                 DropdownMenuItem(

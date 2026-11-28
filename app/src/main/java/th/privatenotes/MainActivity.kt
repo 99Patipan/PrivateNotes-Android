@@ -28,6 +28,7 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
+import th.privatenotes.ui.ChangePinDialog
 import th.privatenotes.ui.ConfirmDialog
 import th.privatenotes.ui.EditorDialog
 import th.privatenotes.ui.ExportDialog
@@ -132,6 +133,7 @@ private fun PrivateNotesApp(vm: NotesViewModel) {
                     isDark = isDark,
                     onToggleTheme = { vm.dark = !isDark },
                     onBackup = vm::openExportDialog,
+                    onChangePin = vm::openChangePin,
                     onRestore = {
                         vm.beginImport()
                         importLauncher.launch(arrayOf("*/*"))
@@ -142,6 +144,13 @@ private fun PrivateNotesApp(vm: NotesViewModel) {
                     }
                 )
                 if (vm.editorOpen) EditorDialog(vm, isDark)
+                if (vm.changePinOpen) {
+                    ChangePinDialog(
+                        busy = vm.busy,
+                        onSubmit = vm::changePin,
+                        onDismiss = vm::dismissChangePin
+                    )
+                }
                 when (vm.backupDialog) {
                     BackupDialog.Export -> ExportDialog(
                         busy = vm.busy,

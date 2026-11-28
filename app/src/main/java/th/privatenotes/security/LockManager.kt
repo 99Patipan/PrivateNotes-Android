@@ -83,6 +83,20 @@ class LockManager(context: Context) {
         }
     }
 
+    /**
+     * Re-wraps the data key under a new PIN after verifying the current one. The data key does
+     * not change, so notes and the fingerprint unlock keep working. The current-PIN check counts
+     * as a normal attempt (failures / lockout apply). Caller must wipe [PinResult.Success.dek].
+     */
+    fun changePin(oldPin: CharArray, newPin: CharArray): PinResult {
+        require(newPin.size in MIN_PIN..MAX_PIN && newPin.all { it.isDigit() }) {
+            "PIN ต้องเป็นตัวเลข $MIN_PIN–$MAX_PIN หลัก"
+        }
+        val r = unlockWithPin(oldPin)
+        if (r is PinResult.Success) setupPin(newPin, r.dek)
+        return r
+    }
+
     fun failedAttempts(): Int = prefs.getInt(K_FAIL, 0)
 
     fun remainingLockoutMs(): Long {
